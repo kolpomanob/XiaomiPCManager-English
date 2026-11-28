@@ -2635,4 +2635,26 @@
         "Source":  "麦克风降噪",
         "Translation":  "Microphone noise reduction"
     }
-,{"Source":"屏幕触控","Translation":"Screen touch"}]
+,{"Source":"屏幕触控","Translation":"Screen touch"}
+    ,{"Source":"未登录","Translation":"Not logged in"}
+    ,{"Source":"融合设备中心","Translation":"HyperConnect Center"}
+    ,{"Source":"登录后发现更多设备","Translation":"Log in to discover more devices"}
+    ,{"Source":"去登录","Translation":"Log in"}
+    ,{"Source":"电池性能模式","Translation":"Battery performance mode"}
+    ,{"Source":"静谧","Translation":"Quiet"}
+    ,{"Source":"均衡","Translation":"Balanced"}
+    ,{"Source":"极速","Translation":"Turbo"}
+    ,{"Source":"狂暴","Translation":"Ultra"}
+    ,{"Source":"融合设备中心","Translation":"HyperConnect"}
+    ,{"Source":"登录后发现更多设备","Translation":"Log in to discover devices"}
+    ,{"Source":"去登录","Translation":"Log in"}
+    ,{"Source":"小米互传","Translation":"Mi Share"}
+    ,{"Source":"投屏","Translation":"Cast"}
+    ,{"Source":"妙享桌面","Translation":"Desktop"}
+    ,{"Source":"网络协同","Translation":"Collaboration"}
+    ,{"Source":"键鼠共享","Translation":"Peripherals"}
+    ,{"Source":"剪贴板","Translation":"Clipboard"}
+    ,{"Source":"字幕转录","Translation":"Subtitles"}
+    ,{"Source":"护眼","Translation":"Eye Care"}
+    ,{"Source":"系统截屏","Translation":"Screenshot"}
+]

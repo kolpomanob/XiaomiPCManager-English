@@ -1,6 +1,6 @@
 # Xiaomi PC Manager — English UI Patch
 
-![Target version](https://img.shields.io/badge/works_with-5.8.x-blue)
+![Target version](https://img.shields.io/badge/works_with-5.8.x_%7C_6.0.x-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows_10%2F11-0078D6)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -26,11 +26,11 @@ Still Chinese: the province/city region picker data (only used by China-region s
 
 ## Install
 
-1. Install Xiaomi PC Manager (any 5.8.x build).
+1. Install Xiaomi PC Manager (any 5.8.x or 6.0.x build).
 2. Clone or download this repository.
 3. Double-click **`INSTALL-ENGLISH.bat`** and accept the UAC prompt.
 
-The installer detects the newest installed version, backs up every original file it touches into `state\<version>\original\`, builds the patched artifacts (downloading two pinned open-source tools on first run), installs them, and restarts the app. Unknown strings on newer builds simply stay Chinese — the installer reports exactly what it translated and what it skipped, and never refuses to run.
+The installer automatically detects the installed architecture (legacy WinUI 3 or modern .NET 8 WPF), backs up every original file into `state\<version>\original\`, builds the patched artifacts (downloading required tools on first run), installs them, and restarts the app. Unknown strings on newer builds simply stay Chinese — the installer reports exactly what it translated and what it skipped, and never refuses to run.
 
 > Note: patching removes the Authenticode signature from `XiaomiPcManager.dll` and `PcClipboard.exe` (the files are modified, so the signature can no longer verify). `RESTORE-CHINESE.bat` puts the signed originals back.
 
@@ -40,16 +40,22 @@ Double-click **`RESTORE-CHINESE.bat`**. Originals are restored from the backups 
 
 ## How it works
 
-Xiaomi PC Manager is a WinUI 3 shell whose screens are rendered in **WebView2**, so the visible text lives in two layers:
+Xiaomi PC Manager runs on an evolving hybrid desktop architecture with WebView2:
 
-- **Web layer** — `scripts/WebBundlePatcher.cs` is a small JS tokenizer (strings, templates, comments, regex literals — regex-based quote pairing corrupts minified bundles) that walks the installed bundles and replaces whole string literals using `translations.json` (1,284 entries). Inside JSON payload strings only whole runs are translated, so region data like `上海` is never corrupted by the single-character key `上`.
-- **Native layer** — the PRI resources are dumped to XML with `makepri`, their zh-CN string candidates are replaced from `translations/pri-en.json`, and valid PRI files are rebuilt. A small `SetThreadUILanguage(0x0804)` call is injected at the start of `Program.Main` (via Mono.Cecil) so the process keeps resolving Xiaomi's complete zh-CN resource graph — only the strings inside that graph are replaced. The tray DLL, clipboard app and OSD artwork are patched with the same dictionary-driven approach.
-
-This native-layer technique is adapted from [yoursAnthony/XiaomiPCManager-Locale-Patch](https://github.com/yoursAnthony/XiaomiPCManager-Locale-Patch) (MIT) — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Their version is pinned to one exact build via SHA-256 checksums; this repository replaced the pinning with capability detection so any 5.8.x build patches best-effort.
+- **Web layer** — `scripts/WebBundlePatcher.cs` is a custom JS tokenizer (strings, templates, comments, regex literals) that safely translates minified bundles (`main.js`, `manager_ddf.json`) using `translations/web-en.json`. It supports multi-pass fragment replacement so composite phrases (such as `Mi Share接收范围` or interpolated template strings) translate seamlessly without corrupting minified syntax.
+- **Native layer (Dual-Architecture Support)**:
+  - **5.8.x (WinUI 3)**: WinUI `.pri` resources are dumped with `makepri`, zh-CN strings are replaced from `translations/pri-en.json`, and valid PRI files are rebuilt. Injects `SetThreadUILanguage(0x0804)` via Mono.Cecil into `XiaomiPcManager.Program` to keep resolving Xiaomi's zh-CN resource graph.
+  - **6.0.x (.NET 8 WPF)**: Version 6.0.x replaces WinUI PRI files with WPF managed resources (`XiaomiPCManager2.App`). Injects `SetThreadUILanguage(0x0409)` and patches the internal `ForceChineseCulture` method to `en-US` to load official English satellite resources.
+  - Native tray DLL, clipboard app, and OSD artwork are patched across all versions.
 
 ### After an app update
 
-Just run `INSTALL-ENGLISH.bat` again. The updater installs a fresh version folder with Chinese files; the installer re-detects it and re-patches. Strings that changed since the dictionaries were written stay Chinese (with a warning listing them) — extend `translations.json` / `translations/pri-en.json` and re-run to cover them.
+Just run `INSTALL-ENGLISH.bat` again. The updater installs a fresh version folder with Chinese files; the installer re-detects it and re-patches.
+
+If new untranslated strings appear after an update:
+1. Double-click **`FIND-UNTRANSLATED.bat`** to scan your installation.
+2. Inspect the generated `missing_chinese_all.txt` to find any new strings.
+3. Add the translations to `translations/web-en.json` and run `INSTALL-ENGLISH.bat` again.
 
 ## Project structure
 
@@ -57,6 +63,7 @@ Just run `INSTALL-ENGLISH.bat` again. The updater installs a fresh version folde
 .
 ├── INSTALL-ENGLISH.bat          # one-click install (self-elevating)
 ├── RESTORE-CHINESE.bat          # one-click rollback
+├── FIND-UNTRANSLATED.bat        # scans and finds remaining Chinese strings in bundles
 ├── translations/                # every dictionary lives here
 │   ├── web-en.json              # zh→en dictionary for the web UI
 │   ├── pri-en.json              # dictionary for native WinUI shell strings

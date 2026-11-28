@@ -6,7 +6,8 @@ param(
     [Parameter(Mandatory = $true)][string]$InputAssembly,
     [Parameter(Mandatory = $true)][string]$OutputAssembly,
     [Parameter(Mandatory = $true)][string]$CecilPath,
-    [Parameter(Mandatory = $true)][string]$UpdateMessage
+    [Parameter(Mandatory = $true)][string]$UpdateMessage,
+    [string]$AppDirectory
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,17 +18,25 @@ foreach ($path in $InputAssembly, $CecilPath) {
 [void][Reflection.Assembly]::LoadFrom($CecilPath)
 $resolver = New-Object Mono.Cecil.DefaultAssemblyResolver
 $resolver.AddSearchDirectory((Split-Path -Parent $InputAssembly))
+if ($AppDirectory -and (Test-Path -LiteralPath $AppDirectory)) {
+    $resolver.AddSearchDirectory($AppDirectory)
+}
 $reader = New-Object Mono.Cecil.ReaderParameters
 $reader.AssemblyResolver = $resolver
 $reader.InMemory = $true
 $assembly = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($InputAssembly, $reader)
 try {
-    $program = $assembly.MainModule.GetType('XiaomiPcManager.Program')
+    $isWpf6 = $assembly.MainModule.GetType('XiaomiPCManager2.App') -ne $null
+    $program = if ($isWpf6) {
+        $assembly.MainModule.GetType('XiaomiPCManager2.App')
+    } else {
+        $assembly.MainModule.GetType('XiaomiPcManager.Program')
+    }
     $main = $null
     if ($program) {
-        $main = $program.Methods | Where-Object { $_.Name -eq 'Main' -and $_.Parameters.Count -eq 1 } | Select-Object -First 1
+        $main = $program.Methods | Where-Object { $_.Name -match 'Main|OnStartup' } | Select-Object -First 1
     }
-    if (-not $main -or -not $main.HasBody) { throw 'XiaomiPcManager.Program.Main was not found.' }
+    if (-not $main -or -not $main.HasBody) { throw 'Main entry method was not found in App/Program.' }
     if ($main.Body.Instructions | Where-Object { $_.Operand -and $_.Operand.Name -eq 'SetThreadUILanguage' }) {
         throw 'The input assembly is already patched.'
     }
@@ -59,13 +68,24 @@ try {
     $setter.ImplAttributes = [Mono.Cecil.MethodImplAttributes]::PreserveSig
     [void]$program.Methods.Add($setter)
 
-    # Force the process to resolve Xiaomi's complete zh-CN resource graph.
-    # Only strings inside that graph are replaced by Patch-Pri.ps1.
+    # In 5.8.x (WinUI 3), SetThreadUILanguage forces the zh-CN resource graph replaced by Patch-Pri.ps1 (0x0804).
+    # In 6.0.x (.NET 8 WPF), it forces en-US (0x0409) so .NET loads the official en-US satellite assembly.
+    $langId = if ($isWpf6) { 0x0409 } else { 0x0804 }
     $processor = $main.Body.GetILProcessor()
     $first = $main.Body.Instructions[0]
-    $processor.InsertBefore($first, $processor.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4, 0x0804))
+    $processor.InsertBefore($first, $processor.Create([Mono.Cecil.Cil.OpCodes]::Ldc_I4, $langId))
     $processor.InsertBefore($first, $processor.Create([Mono.Cecil.Cil.OpCodes]::Call, $setter))
     $processor.InsertBefore($first, $processor.Create([Mono.Cecil.Cil.OpCodes]::Pop))
+
+    # For 6.0.x WPF, also patch ForceChineseCulture to set en-US.
+    $forceChineseCulture = $program.Methods | Where-Object { $_.Name -eq 'ForceChineseCulture' } | Select-Object -First 1
+    if ($forceChineseCulture) {
+        foreach ($instruction in $forceChineseCulture.Body.Instructions) {
+            if ($instruction.OpCode.Code -eq [Mono.Cecil.Cil.Code]::Ldstr -and $instruction.Operand -eq 'zh-CN') {
+                $instruction.Operand = 'en-US'
+            }
+        }
+    }
 
     # The updater's change log is decoded as question marks outside Chinese Windows.
     # Replace the changelog loads inside every update-display closure with a localized warning.
@@ -100,11 +120,15 @@ try {
 
 $written = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($OutputAssembly)
 try {
-    $writtenMain = $written.MainModule.GetType('XiaomiPcManager.Program').Methods |
-        Where-Object { $_.Name -eq 'Main' -and $_.Parameters.Count -eq 1 } | Select-Object -First 1
+    $writtenProgram = $written.MainModule.GetType('XiaomiPCManager2.App')
+    $isWpfWritten = $writtenProgram -ne $null
+    if (-not $writtenProgram) { $writtenProgram = $written.MainModule.GetType('XiaomiPcManager.Program') }
+    $writtenMain = $writtenProgram.Methods |
+        Where-Object { $_.Name -match 'Main|OnStartup' } | Select-Object -First 1
+    $expectedLang = if ($isWpfWritten) { 0x0409 } else { 0x0804 }
     $firstThree = @($writtenMain.Body.Instructions | Select-Object -First 3)
     if ($firstThree.Count -ne 3 -or $firstThree[0].OpCode.Code -ne [Mono.Cecil.Cil.Code]::Ldc_I4 -or
-        [int]$firstThree[0].Operand -ne 0x0804 -or $firstThree[1].OpCode.Code -ne [Mono.Cecil.Cil.Code]::Call -or
+        [int]$firstThree[0].Operand -ne $expectedLang -or $firstThree[1].OpCode.Code -ne [Mono.Cecil.Cil.Code]::Call -or
         $firstThree[2].OpCode.Code -ne [Mono.Cecil.Cil.Code]::Pop) {
         throw 'Post-write verification of the locale patch failed.'
     }

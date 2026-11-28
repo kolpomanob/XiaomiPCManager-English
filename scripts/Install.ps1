@@ -93,6 +93,10 @@ if (Test-Path -LiteralPath $searchDir -PathType Container) {
 }
 
 $osdImages = @()
+	$ddfFile = 'Assets\Actions\manager_ddf.json'
+	if (Test-Path -LiteralPath (Join-Path $AppDirectory $ddfFile) -PathType Leaf) {
+	    $webBundles += $ddfFile
+	}
 $osdDir = Join-Path $AppDirectory 'res\Image'
 if (Test-Path -LiteralPath $osdDir -PathType Container) {
     $osdImages = @(Get-ChildItem -LiteralPath $osdDir -File |
@@ -211,7 +215,7 @@ Invoke-Step 'assembly' {
     $output = & (Join-Path $PSScriptRoot 'Patch-Assembly.ps1') `
         -InputAssembly (Join-Path $backupRoot 'XiaomiPcManager.dll') `
         -OutputAssembly (Join-Path $buildRoot 'XiaomiPcManager.dll') `
-        -CecilPath $cecil -UpdateMessage $updateMessage
+        -CecilPath $cecil -UpdateMessage $updateMessage -AppDirectory $AppDirectory
     Write-Output $output
     $builtFiles['XiaomiPcManager.dll'] = (Join-Path $buildRoot 'XiaomiPcManager.dll')
 }

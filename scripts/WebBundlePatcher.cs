@@ -164,6 +164,20 @@ public class WebBundlePatcher
                 changed = true;
             }
         }
+        // Always try to replace any remaining CJK runs or fragments if dictionary keys are prefixes/suffixes
+        // or if we have mixed English-Chinese strings (e.g. "Mi Share接收范围").
+        if (ContainsCjk(result))
+        {
+            // Do a secondary pass trying all dictionary entries regardless of ContainsCjk check or sorting
+            foreach (var kvp in dictionary)
+            {
+                if (kvp.Key.Length >= 1 && result.IndexOf(kvp.Key, StringComparison.Ordinal) >= 0)
+                {
+                    result = result.Replace(kvp.Key, kvp.Value);
+                    changed = true;
+                }
+            }
+        }
         return changed ? result : null;
     }
 
@@ -247,7 +261,6 @@ public class WebBundlePatcher
         Dictionary<string, string> dictionary, ref int applied, ref int keptChinese)
     {
         string decoded = DecodeEscapes(rawSegment);
-        if (!ContainsCjk(decoded)) { output.Append(rawSegment); return; }
         string translation;
         string rebuilt;
         if (dictionary.TryGetValue(decoded, out translation))
@@ -264,6 +277,10 @@ public class WebBundlePatcher
         {
             output.Append(Escape(rebuilt, quote));
             applied++;
+        }
+        else if (!ContainsCjk(decoded))
+        {
+            output.Append(rawSegment);
         }
         else
         {
