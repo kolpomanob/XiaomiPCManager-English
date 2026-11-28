@@ -97,6 +97,9 @@ No Xiaomi code is redistributed — the scripts and dictionaries are applied loc
 ![Help](/screenshots/Help_Screen.png)
 ![Settings](/screenshots/Settings_Screen.png)
 ![OSD](/screenshots/OSD.png)
+![Tools](/screenshots/tools.png)
+![Dashboard](/screenshots/Dashboard%20screen.png)
+![file_transfer](/screenshots/file_transfer.png)
 
 </details>
 
